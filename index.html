@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>الحضور والانصراف</title>
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#142b33;--in:#0b7a5c;--out:#a8431f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c21;--card:#182a31;--ink:#e8f1f2;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:20px}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:14px;margin:6px 0;border-radius:10px;border:1px solid #8aa}
+button{background:var(--ink);color:var(--bg);border:0}
+button:disabled{opacity:.4}
+#in,#out{font-size:1.5rem;padding:28px;color:#fff}
+#in{background:var(--in)} #out{background:var(--out)}
+table{width:100%;background:var(--card);border-collapse:collapse}
+td,th{padding:8px;border-bottom:1px solid #8884;text-align:right}
+.wide{overflow-x:auto}
+</style>
+</head>
+<body><main>
+<h1>الحضور والانصراف</h1>
+<p id="msg" role="status"></p>
+<section id="login">
+ <input id="email" type="email" placeholder="الإيميل" dir="ltr">
+ <input id="pass" type="password" placeholder="كلمة السر" dir="ltr">
+ <button id="enter">دخول</button>
+</section>
+<section id="emp" hidden>
+ <button id="in">تسجيل حضور</button>
+ <button id="out">تسجيل انصراف</button>
+</section>
+<section id="admin" hidden>
+ <button id="setPlace">اجعل موقعي الحالي مكان العمل</button>
+ <label>الشهر <input id="month" type="month"></label>
+ <label>ميعاد الحضور <input id="start" type="time" value="09:00"></label>
+ <button id="report">اعرض التقرير</button>
+ <div class="wide" id="table"></div>
+</section>
+<button id="logout" hidden>خروج</button>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ضع هنا الإعدادات من Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyCeyOz5u9qbOrwyK_90lDVbytFLCPUfCHc",
+  authDomain: "app-team-8aa04.firebaseapp.com",
+  projectId: "app-team-8aa04",
+  appId: "1:749194070323:web:6bc449749939532cc55646"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(), db = firebase.firestore();
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+const today = () => new Date().toLocaleDateString('en-CA');
+const ref = () => db.collection('attendance').doc(auth.currentUser.uid + '_' + today());
+
+const locate = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
+  p => ok(p.coords), () => no(new Error('فعّل الموقع (GPS) واسمح للتطبيق باستخدامه')),
+  {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}));
+
+async function run(fn) {
+  try { await fn(); } catch (e) {
+    say(e.code === 'permission-denied' ? 'التسجيل مرفوض: تأكد إنك في مكان العمل' : e.message);
+  }
+}
+async function refresh() {
+  const s = await ref().get().catch(() => null);
+  const d = s && s.data();
+  $('in').disabled = !!d;
+  $('out').disabled = !d || !!d.out;
+}
+async function punch(type) {
+  $('in').disabled = $('out').disabled = true;
+  say('جاري تحديد موقعك...');
+  await run(async () => {
+    const c = await locate();
+    const w = (await db.doc('config/work').get()).data();
+    if (!w) throw new Error('المدير لسه ماحددش مكان العمل');
+    const dy = (c.latitude - w.lat) * 111320;
+    const dx = (c.longitude - w.lng) * 111320 * Math.cos(w.lat * Math.PI / 180);
+    const dist = Math.round(Math.hypot(dx, dy));
+    if (dist > 100) throw new Error('إنت بعيد عن الشغل حوالي ' + dist + ' متر');
+    const time = firebase.firestore.FieldValue.serverTimestamp();
+    const pos = {lat: c.latitude, lng: c.longitude};
+    if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: auth.currentUser.email.split('@')[0], date: today(), in: time, pos});
+    else await ref().update({out: time, pos});
+    say('تم التسجيل ✓');
+  });
+  refresh();
+}
+$('in').onclick = () => punch('in');
+$('out').onclick = () => punch('out');
+$('enter').onclick = () => run(() => auth.signInWithEmailAndPassword($('email').value.trim(), $('pass').value));
+$('logout').onclick = () => auth.signOut();
+$('setPlace').onclick = () => run(async () => {
+  say('جاري تحديد الموقع...');
+  const c = await locate();
+  await db.doc('config/work').set({lat: c.latitude, lng: c.longitude});
+  say('تم حفظ مكان العمل (دقة ' + Math.round(c.accuracy) + ' متر)');
+});
+$('report').onclick = () => run(async () => {
+  const m = $('month').value;
+  const q = await db.collection('attendance').where('date', '>=', m + '-01').where('date', '<=', m + '-31').orderBy('date').get();
+  const t = document.createElement('table');
+  const row = cells => { const r = t.insertRow(); cells.forEach(v => r.insertCell().textContent = v); };
+  const hm = x => x ? x.toDate().toTimeString().slice(0, 5) : '—';
+  const sum = {};
+  row(['اليوم', 'الاسم', 'حضور', 'انصراف']);
+  q.forEach(s => {
+    const d = s.data(), p = sum[d.name] ||= {days: 0, late: 0, hours: 0};
+    p.days++;
+    if (hm(d.in) > $('start').value) p.late++;
+    if (d.out) p.hours += (d.out.toMillis() - d.in.toMillis()) / 36e5;
+    row([d.date, d.name, hm(d.in), hm(d.out)]);
+  });
+  row(['الاسم', 'أيام', 'تأخير', 'ساعات']);
+  Object.entries(sum).forEach(([n, p]) => row([n, p.days, p.late, p.hours.toFixed(1)]));
+  $('table').replaceChildren(t);
+});
+$('month').value = today().slice(0, 7);
+auth.onAuthStateChanged(async u => {
+  say(''); $('table').replaceChildren();
+  $('login').hidden = !!u; $('logout').hidden = !u;
+  $('emp').hidden = $('admin').hidden = true;
+  if (!u) return;
+  const isAdmin = (await db.doc('admins/' + u.uid).get().catch(() => ({}))).exists;
+  $('admin').hidden = !isAdmin; $('emp').hidden = isAdmin;
+  if (!isAdmin) refresh();
+});
+</script>
+</body></html>
