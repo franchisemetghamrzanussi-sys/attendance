@@ -49,6 +49,11 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 <section id="emp" hidden>
  <button id="in">Check In</button>
  <button id="out">Check Out</button>
+ <h3>طلب إذن غياب</h3>
+ <input id="lDate" type="date">
+ <input id="lReason" placeholder="السبب" maxlength="200">
+ <button id="ask">Request Leave</button>
+ <div id="mine"></div>
 </section>
 <section id="admin" hidden>
  <div class="cols"><div>
@@ -63,6 +68,9 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <input id="pDate" type="date">
  <button id="pAdd">Grant Permission</button>
  <button id="pDel">Cancel Permission</button>
+ <h3>Leave Requests</h3>
+ <button id="refresh">Refresh</button>
+ <div id="pending"></div>
  </div></div>
  <div class="wide" id="table"></div>
 </section>
@@ -158,6 +166,8 @@ $('report').onclick = () => run(async () => {
   });
   row(['الاسم', 'أيام', 'تأخير', 'ساعات']);
   Object.entries(sum).forEach(([n, p]) => row([n, p.days, p.late, p.hours.toFixed(1)]));
+  const l = await db.collection('leaves').where('date', '>=', m + '-01').where('date', '<=', m + '-31').get();
+  l.docs.map(s => s.data()).filter(d => d.status === 'approved').forEach(d => row([d.date, d.name, 'غياب بإذن', d.reason]));
   $('table').replaceChildren(t);
 });
 $('download').onclick = async () => {
@@ -187,6 +197,47 @@ const permit = add => run(async () => {
 $('pAdd').onclick = () => permit(true);
 $('pDel').onclick = () => permit(false);
 $('pDate').value = today();
+const stat = {pending: 'مستني موافقة المدير', approved: 'تمت الموافقة ✓', rejected: 'مرفوض ✗'};
+const line = (box, text) => { const p = document.createElement('p'); p.textContent = text; box.append(p); return p; };
+async function myLeaves() {
+  const q = await db.collection('leaves').where('uid', '==', auth.currentUser.uid).get();
+  $('mine').replaceChildren();
+  q.docs.map(s => s.data()).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+    .forEach(d => line($('mine'), d.date + ' : ' + stat[d.status]));
+}
+async function pendingLeaves() {
+  const q = await db.collection('leaves').where('status', '==', 'pending').get();
+  $('pending').replaceChildren();
+  if (q.empty) line($('pending'), 'مفيش طلبات جديدة');
+  q.forEach(s => {
+    const d = s.data(), p = line($('pending'), d.name + ' | ' + d.date + ' | ' + d.reason);
+    [['Approve', 'approved'], ['Reject', 'rejected']].forEach(([label, status]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = () => run(async () => { await s.ref.update({status}); await pendingLeaves(); });
+      p.append(b);
+    });
+  });
+}
+$('ask').onclick = () => run(async () => {
+  const date = $('lDate').value, reason = $('lReason').value.trim(), u = auth.currentUser;
+  if (!date || !reason) return say('اختار اليوم واكتب السبب');
+  try {
+    await db.doc('leaves/' + u.uid + '_' + date).set({uid: u.uid, name: u.email.split('@')[0], date, reason, status: 'pending'});
+  } catch (e) { return say('الطلب ما اتبعتش. ممكن يكون فيه طلب لنفس اليوم'); }
+  $('lReason').value = '';
+  say('تم إرسال الطلب، مستني موافقة المدير');
+  await myLeaves();
+});
+$('refresh').onclick = () => run(pendingLeaves);
+auth.onAuthStateChanged(u => {
+  $('mine').replaceChildren(); $('pending').replaceChildren();
+  if (u) run(async () => {
+    const a = await db.doc('admins/' + u.uid).get();
+    await (a.exists ? pendingLeaves() : myLeaves());
+  });
+});
+$('lDate').value = today();
 $('month').value = today().slice(0, 7);
 auth.onAuthStateChanged(async u => {
   say(''); $('table').replaceChildren();
