@@ -28,6 +28,13 @@ h1{text-align:center;font-size:1.3rem}
 input{background:#fff;color:#041e43;color-scheme:light}
 button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 #in,#out{border-radius:18px;margin:10px 0}
+@media(min-width:700px){
+ main:has(#admin:not([hidden])){max-width:900px}
+ .cols{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+ .cols>div+div{border-inline-start:1px solid #ffffff44;padding-inline-start:32px}
+ .cols h3{margin-top:0}
+ main:has(#admin:not([hidden])) .logo{max-width:440px;margin:auto}
+}
 </style>
 </head>
 <body><main>
@@ -44,16 +51,19 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <button id="out">Check Out</button>
 </section>
 <section id="admin" hidden>
+ <div class="cols"><div>
  <button id="setPlace">Set Current Location as Workplace</button>
  <label>الشهر <input id="month" type="month"></label>
  <label>ميعاد الحضور <input id="start" type="time" value="09:00"></label>
  <button id="report">Show Report</button>
  <button id="download">Download Monthly Report (Excel)</button>
+ </div><div>
  <h3>Remote Work Permission</h3>
  <input id="pEmail" type="email" placeholder="إيميل الموظف" dir="ltr">
  <input id="pDate" type="date">
  <button id="pAdd">Grant Permission</button>
  <button id="pDel">Cancel Permission</button>
+ </div></div>
  <div class="wide" id="table"></div>
 </section>
 <button id="logout" hidden>Logout</button>
