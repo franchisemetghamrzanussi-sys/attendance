@@ -43,14 +43,14 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 <h1>الحضور والانصراف</h1>
 <p id="msg" role="status"></p>
 <section id="login">
- <input id="email" type="email" placeholder="الإيميل" dir="ltr">
+ <input id="email" type="email" placeholder="البريد الإلكتروني" dir="ltr">
  <input id="pass" type="password" placeholder="كلمة السر" dir="ltr">
  <button id="enter">Login</button>
 </section>
 <section id="emp" hidden>
  <h2 id="hello"></h2>
  <div id="nameBox">
-  <input id="myName" placeholder="اكتب اسمك" maxlength="40">
+  <input id="myName" placeholder="اكتب اسمك الكامل" maxlength="40">
   <button id="saveName">Save Name</button>
  </div>
  <button id="in">Check In</button>
@@ -70,7 +70,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <button id="download">Download Monthly Report (Excel)</button>
  </div><div>
  <h3>Remote Work Permission</h3>
- <input id="pEmail" type="email" placeholder="إيميل الموظف" dir="ltr">
+ <input id="pEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
  <input id="pDate" type="date">
  <button id="pAdd">Grant Permission</button>
  <button id="pDel">Cancel Permission</button>
@@ -86,7 +86,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-// ضع هنا الإعدادات من Firebase
+// إعدادات Firebase
 const firebaseConfig = {
   apiKey: "AIzaSyCeyOz5u9qbOrwyK_90lDVbytFLCPUfCHc",
   authDomain: "app-team-8aa04.firebaseapp.com",
@@ -101,12 +101,12 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const ref = () => db.collection('attendance').doc(auth.currentUser.uid + '_' + today());
 
 const locate = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
-  p => ok(p.coords), () => no(new Error('فعّل الموقع (GPS) واسمح للتطبيق باستخدامه')),
+  p => ok(p.coords), () => no(new Error('يرجى تفعيل خدمة الموقع (GPS) والسماح للتطبيق باستخدامها')),
   {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}));
 
 async function run(fn) {
   try { await fn(); } catch (e) {
-    say(e.code === 'permission-denied' ? 'التسجيل مرفوض: تأكد إنك في مكان العمل' : e.message);
+    say(e.code === 'permission-denied' ? 'تم رفض العملية، يرجى التأكد من وجودك في مقر العمل ومن صلاحيات الحساب' : e.message);
   }
 }
 async function refresh() {
@@ -117,11 +117,11 @@ async function refresh() {
 }
 async function punch(type) {
   $('in').disabled = $('out').disabled = true;
-  say('جاري تحديد موقعك...');
+  say('جارٍ تحديد موقعك...');
   await run(async () => {
     const c = await locate();
     const w = (await db.doc('config/work').get()).data();
-    if (!w) throw new Error('المدير لسه ماحددش مكان العمل');
+    if (!w) throw new Error('لم يقم المدير بتحديد مقر العمل بعد');
     const dy = (c.latitude - w.lat) * 111320;
     const dx = (c.longitude - w.lng) * 111320 * Math.cos(w.lat * Math.PI / 180);
     const dist = Math.round(Math.hypot(dx, dy));
@@ -129,7 +129,7 @@ async function punch(type) {
     if (away) {
       const p = (await db.doc('permits/' + auth.currentUser.email).get()).data();
       const now = Date.now();
-      if (!p || now < p.from.toMillis() || now >= p.until.toMillis()) throw new Error('إنت بعيد عن الشغل حوالي ' + dist + ' متر');
+      if (!p || now < p.from.toMillis() || now >= p.until.toMillis()) throw new Error('أنت خارج مقر العمل، المسافة التقريبية ' + dist + ' متر');
     }
     const time = firebase.firestore.FieldValue.serverTimestamp();
     const pos = {lat: c.latitude, lng: c.longitude};
@@ -140,8 +140,8 @@ async function punch(type) {
       const t = s.data({serverTimestamps: 'estimate'}).in.toDate();
       const day = t.toLocaleDateString('ar-EG', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
       const clock = t.toLocaleTimeString('ar-EG', {hour: 'numeric', minute: '2-digit'});
-      say('حمد الله على السلامة 👋\nنتمنى لك يوم سعيد\n\nتم تسجيل حضورك\n' + day + '\nالساعة ' + clock);
-    } else say('تم التسجيل ✓');
+      say('حمدًا لله على سلامتك 👋\nنتمنى لك يومًا سعيدًا\n\nتم تسجيل حضورك\n' + day + '\nالساعة ' + clock);
+    } else say('تم التسجيل بنجاح ✓');
   });
   refresh();
 }
@@ -150,10 +150,10 @@ $('out').onclick = () => punch('out');
 $('enter').onclick = () => run(() => auth.signInWithEmailAndPassword($('email').value.trim(), $('pass').value));
 $('logout').onclick = () => auth.signOut();
 $('setPlace').onclick = () => run(async () => {
-  say('جاري تحديد الموقع...');
+  say('جارٍ تحديد الموقع...');
   const c = await locate();
   await db.doc('config/work').set({lat: c.latitude, lng: c.longitude});
-  say('تم حفظ مكان العمل (دقة ' + Math.round(c.accuracy) + ' متر)');
+  say('تم حفظ مقر العمل (الدقة ' + Math.round(c.accuracy) + ' متر)');
 });
 $('report').onclick = () => run(async () => {
   const m = $('month').value;
@@ -185,7 +185,7 @@ $('download').onclick = async () => {
   await $('report').onclick();
   const t = $('table').querySelector('table');
   if (!t) return;
-  if (!Array.from(t.rows).some((r, i) => i && r.cells[0].textContent !== 'الاسم')) return say('مفيش تسجيلات في الشهر ده');
+  if (!Array.from(t.rows).some((r, i) => i && r.cells[0].textContent !== 'الاسم')) return say('لا توجد تسجيلات في هذا الشهر');
   const cell = c => '"' + c.textContent.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const csv = Array.from(t.rows, r => Array.from(r.cells, cell).join(',')).join('\r\n');
   const a = document.createElement('a');
@@ -195,19 +195,19 @@ $('download').onclick = async () => {
 };
 const permit = add => run(async () => {
   const email = $('pEmail').value.trim().toLowerCase();
-  if (!email || (add && !$('pDate').value)) return say('اكتب الإيميل واختار اليوم');
+  if (!email || (add && !$('pDate').value)) return say('يرجى كتابة البريد الإلكتروني واختيار اليوم');
   const doc = db.doc('permits/' + email);
   if (add) {
     const from = new Date($('pDate').value + 'T00:00');
     const until = new Date(from); until.setDate(until.getDate() + 1);
     await doc.set({from, until});
   } else await doc.delete();
-  say(add ? 'تم الإذن ✓' : 'تم إلغاء الإذن');
+  say(add ? 'تم منح الإذن ✓' : 'تم إلغاء الإذن');
 });
 $('pAdd').onclick = () => permit(true);
 $('pDel').onclick = () => permit(false);
 $('pDate').value = today();
-const stat = {pending: 'مستني موافقة المدير', approved: 'تمت الموافقة ✓', rejected: 'مرفوض ✗'};
+const stat = {pending: 'في انتظار موافقة المدير', approved: 'تمت الموافقة ✓', rejected: 'مرفوض ✗'};
 const line = (box, text) => { const p = document.createElement('p'); p.textContent = text; box.append(p); return p; };
 async function myLeaves() {
   const q = await db.collection('leaves').where('uid', '==', auth.currentUser.uid).get();
@@ -218,7 +218,7 @@ async function myLeaves() {
 async function pendingLeaves() {
   const q = await db.collection('leaves').where('status', '==', 'pending').get();
   $('pending').replaceChildren();
-  if (q.empty) line($('pending'), 'مفيش طلبات جديدة');
+  if (q.empty) line($('pending'), 'لا توجد طلبات جديدة');
   q.forEach(s => {
     const d = s.data(), p = line($('pending'), d.name + ' | ' + d.date + ' | ' + d.reason);
     [['Approve', 'approved'], ['Reject', 'rejected']].forEach(([label, status]) => {
@@ -231,12 +231,12 @@ async function pendingLeaves() {
 }
 $('ask').onclick = () => run(async () => {
   const date = $('lDate').value, reason = $('lReason').value.trim(), u = auth.currentUser;
-  if (!date || !reason) return say('اختار اليوم واكتب السبب');
+  if (!date || !reason) return say('يرجى اختيار اليوم وكتابة السبب');
   try {
     await db.doc('leaves/' + u.uid + '_' + date).set({uid: u.uid, name: myName(), date, reason, status: 'pending'});
-  } catch (e) { return say('الطلب ما اتبعتش. ممكن يكون فيه طلب لنفس اليوم'); }
+  } catch (e) { return say('تعذر إرسال الطلب، قد يوجد طلب سابق لنفس اليوم'); }
   $('lReason').value = '';
-  say('تم إرسال الطلب، مستني موافقة المدير');
+  say('تم إرسال الطلب، وهو في انتظار موافقة المدير');
   await myLeaves();
 });
 $('refresh').onclick = () => run(pendingLeaves);
@@ -256,7 +256,7 @@ function showName() {
 auth.onAuthStateChanged(showName);
 $('saveName').onclick = () => run(async () => {
   const n = $('myName').value.trim();
-  if (!n) return say('اكتب اسمك الأول');
+  if (!n) return say('يرجى كتابة اسمك أولًا');
   await auth.currentUser.updateProfile({displayName: n});
   $('myName').value = '';
   showName();
