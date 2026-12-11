@@ -24,7 +24,7 @@ td,th{padding:8px;border-bottom:1px solid #8884;text-align:right}
 body{background:#041e43;min-height:100vh}
 .logo{display:block;width:100%;border-radius:8px}
 h1{text-align:center;font-size:1.3rem}
-#msg{text-align:center}
+#msg{text-align:center;white-space:pre-line;font-size:1.2rem;line-height:1.8}
 input{background:#fff;color:#041e43;color-scheme:light}
 button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 #in,#out{border-radius:18px;margin:10px 0}
@@ -100,7 +100,13 @@ async function punch(type) {
     const pos = {lat: c.latitude, lng: c.longitude};
     if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: auth.currentUser.email.split('@')[0], date: today(), in: time, pos});
     else await ref().update({out: time, pos});
-    say('تم التسجيل ✓');
+    if (type === 'in') {
+      const s = await ref().get();
+      const t = s.data({serverTimestamps: 'estimate'}).in.toDate();
+      const day = t.toLocaleDateString('ar-EG', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+      const clock = t.toLocaleTimeString('ar-EG', {hour: 'numeric', minute: '2-digit'});
+      say('حمد الله على السلامة 👋\nنتمنى لك يوم سعيد\n\nتم تسجيل حضورك\n' + day + '\nالساعة ' + clock);
+    } else say('تم التسجيل ✓');
   });
   refresh();
 }
