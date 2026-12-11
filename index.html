@@ -48,6 +48,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <label>الشهر <input id="month" type="month"></label>
  <label>ميعاد الحضور <input id="start" type="time" value="09:00"></label>
  <button id="report">اعرض التقرير</button>
+ <button id="download">تنزيل تقرير الشهر (Excel)</button>
  <div class="wide" id="table"></div>
 </section>
 <button id="logout" hidden>خروج</button>
@@ -139,6 +140,19 @@ $('report').onclick = () => run(async () => {
   Object.entries(sum).forEach(([n, p]) => row([n, p.days, p.late, p.hours.toFixed(1)]));
   $('table').replaceChildren(t);
 });
+$('download').onclick = async () => {
+  $('table').replaceChildren(); say('');
+  await $('report').onclick();
+  const t = $('table').querySelector('table');
+  if (!t) return;
+  if (!Array.from(t.rows).some((r, i) => i && r.cells[0].textContent !== 'الاسم')) return say('مفيش تسجيلات في الشهر ده');
+  const cell = c => '"' + c.textContent.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const csv = Array.from(t.rows, r => Array.from(r.cells, cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'}));
+  a.download = 'attendance-' + $('month').value + '.csv';
+  a.click();
+};
 $('month').value = today().slice(0, 7);
 auth.onAuthStateChanged(async u => {
   say(''); $('table').replaceChildren();
