@@ -37,21 +37,26 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 <section id="login">
  <input id="email" type="email" placeholder="الإيميل" dir="ltr">
  <input id="pass" type="password" placeholder="كلمة السر" dir="ltr">
- <button id="enter">دخول</button>
+ <button id="enter">Login</button>
 </section>
 <section id="emp" hidden>
- <button id="in">تسجيل حضور</button>
- <button id="out">تسجيل انصراف</button>
+ <button id="in">Check In</button>
+ <button id="out">Check Out</button>
 </section>
 <section id="admin" hidden>
- <button id="setPlace">اجعل موقعي الحالي مكان العمل</button>
+ <button id="setPlace">Set Current Location as Workplace</button>
  <label>الشهر <input id="month" type="month"></label>
  <label>ميعاد الحضور <input id="start" type="time" value="09:00"></label>
- <button id="report">اعرض التقرير</button>
- <button id="download">تنزيل تقرير الشهر (Excel)</button>
+ <button id="report">Show Report</button>
+ <button id="download">Download Monthly Report (Excel)</button>
+ <h3>Remote Work Permission</h3>
+ <input id="pEmail" type="email" placeholder="إيميل الموظف" dir="ltr">
+ <input id="pDate" type="date">
+ <button id="pAdd">Grant Permission</button>
+ <button id="pDel">Cancel Permission</button>
  <div class="wide" id="table"></div>
 </section>
-<button id="logout" hidden>خروج</button>
+<button id="logout" hidden>Logout</button>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -96,11 +101,16 @@ async function punch(type) {
     const dy = (c.latitude - w.lat) * 111320;
     const dx = (c.longitude - w.lng) * 111320 * Math.cos(w.lat * Math.PI / 180);
     const dist = Math.round(Math.hypot(dx, dy));
-    if (dist > 100) throw new Error('إنت بعيد عن الشغل حوالي ' + dist + ' متر');
+    const away = dist > 100;
+    if (away) {
+      const p = (await db.doc('permits/' + auth.currentUser.email).get()).data();
+      const now = Date.now();
+      if (!p || now < p.from.toMillis() || now >= p.until.toMillis()) throw new Error('إنت بعيد عن الشغل حوالي ' + dist + ' متر');
+    }
     const time = firebase.firestore.FieldValue.serverTimestamp();
     const pos = {lat: c.latitude, lng: c.longitude};
-    if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: auth.currentUser.email.split('@')[0], date: today(), in: time, pos});
-    else await ref().update({out: time, pos});
+    if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: auth.currentUser.email.split('@')[0], date: today(), in: time, pos, ...(away && {outside: true})});
+    else await ref().update({out: time, pos, ...(away && {outsideOut: true})});
     if (type === 'in') {
       const s = await ref().get();
       const t = s.data({serverTimestamps: 'estimate'}).in.toDate();
@@ -134,7 +144,7 @@ $('report').onclick = () => run(async () => {
     p.days++;
     if (hm(d.in) > $('start').value) p.late++;
     if (d.out) p.hours += (d.out.toMillis() - d.in.toMillis()) / 36e5;
-    row([d.date, d.name, hm(d.in), hm(d.out)]);
+    row([d.date, d.name, hm(d.in) + (d.outside ? ' (بإذن)' : ''), hm(d.out) + (d.outsideOut ? ' (بإذن)' : '')]);
   });
   row(['الاسم', 'أيام', 'تأخير', 'ساعات']);
   Object.entries(sum).forEach(([n, p]) => row([n, p.days, p.late, p.hours.toFixed(1)]));
@@ -153,6 +163,20 @@ $('download').onclick = async () => {
   a.download = 'attendance-' + $('month').value + '.csv';
   a.click();
 };
+const permit = add => run(async () => {
+  const email = $('pEmail').value.trim().toLowerCase();
+  if (!email || (add && !$('pDate').value)) return say('اكتب الإيميل واختار اليوم');
+  const doc = db.doc('permits/' + email);
+  if (add) {
+    const from = new Date($('pDate').value + 'T00:00');
+    const until = new Date(from); until.setDate(until.getDate() + 1);
+    await doc.set({from, until});
+  } else await doc.delete();
+  say(add ? 'تم الإذن ✓' : 'تم إلغاء الإذن');
+});
+$('pAdd').onclick = () => permit(true);
+$('pDel').onclick = () => permit(false);
+$('pDate').value = today();
 $('month').value = today().slice(0, 7);
 auth.onAuthStateChanged(async u => {
   say(''); $('table').replaceChildren();
