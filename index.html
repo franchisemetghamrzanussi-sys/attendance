@@ -35,6 +35,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  .cols h3{margin-top:0}
  main:has(#admin:not([hidden])) .logo{max-width:440px;margin:auto}
 }
+#hello{text-align:center}
 </style>
 </head>
 <body><main>
@@ -47,6 +48,11 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <button id="enter">Login</button>
 </section>
 <section id="emp" hidden>
+ <h2 id="hello"></h2>
+ <div id="nameBox">
+  <input id="myName" placeholder="اكتب اسمك" maxlength="40">
+  <button id="saveName">Save Name</button>
+ </div>
  <button id="in">Check In</button>
  <button id="out">Check Out</button>
  <h3>طلب إذن غياب</h3>
@@ -127,7 +133,7 @@ async function punch(type) {
     }
     const time = firebase.firestore.FieldValue.serverTimestamp();
     const pos = {lat: c.latitude, lng: c.longitude};
-    if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: auth.currentUser.email.split('@')[0], date: today(), in: time, pos, ...(away && {outside: true})});
+    if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: myName(), date: today(), in: time, pos, ...(away && {outside: true})});
     else await ref().update({out: time, pos, ...(away && {outsideOut: true})});
     if (type === 'in') {
       const s = await ref().get();
@@ -159,8 +165,9 @@ $('report').onclick = () => run(async () => {
   row(['اليوم', 'الاسم', 'حضور', 'انصراف', 'دقائق التأخير']);
   const mins = s => s.split(':')[0] * 60 + +s.split(':')[1];
   q.forEach(s => {
-    const d = s.data(), p = sum[d.name] ||= {days: 0, late: 0, hours: 0, mins: 0};
+    const d = s.data(), p = sum[d.uid] ||= {days: 0, late: 0, hours: 0, mins: 0};
     p.days++;
+    p.name = d.name;
     const late = Math.max(0, mins(hm(d.in)) - mins($('start').value));
     if (late) p.late++;
     p.mins += late;
@@ -168,7 +175,7 @@ $('report').onclick = () => run(async () => {
     row([d.date, d.name, hm(d.in) + (d.outside ? ' (بإذن)' : ''), hm(d.out) + (d.outsideOut ? ' (بإذن)' : ''), late]);
   });
   row(['الاسم', 'أيام', 'مرات التأخير', 'ساعات', 'إجمالي دقائق التأخير']);
-  Object.entries(sum).forEach(([n, p]) => row([n, p.days, p.late, p.hours.toFixed(1), p.mins]));
+  Object.values(sum).forEach(p => row([p.name, p.days, p.late, p.hours.toFixed(1), p.mins]));
   const l = await db.collection('leaves').where('date', '>=', m + '-01').where('date', '<=', m + '-31').get();
   l.docs.map(s => s.data()).filter(d => d.status === 'approved').forEach(d => row([d.date, d.name, 'غياب بإذن', d.reason]));
   $('table').replaceChildren(t);
@@ -226,7 +233,7 @@ $('ask').onclick = () => run(async () => {
   const date = $('lDate').value, reason = $('lReason').value.trim(), u = auth.currentUser;
   if (!date || !reason) return say('اختار اليوم واكتب السبب');
   try {
-    await db.doc('leaves/' + u.uid + '_' + date).set({uid: u.uid, name: u.email.split('@')[0], date, reason, status: 'pending'});
+    await db.doc('leaves/' + u.uid + '_' + date).set({uid: u.uid, name: myName(), date, reason, status: 'pending'});
   } catch (e) { return say('الطلب ما اتبعتش. ممكن يكون فيه طلب لنفس اليوم'); }
   $('lReason').value = '';
   say('تم إرسال الطلب، مستني موافقة المدير');
@@ -239,6 +246,21 @@ auth.onAuthStateChanged(u => {
     const a = await db.doc('admins/' + u.uid).get();
     await (a.exists ? pendingLeaves() : myLeaves());
   });
+});
+const myName = () => auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
+function showName() {
+  const n = auth.currentUser && auth.currentUser.displayName;
+  $('hello').textContent = n ? 'أهلاً ' + n + ' 👋' : '';
+  $('nameBox').hidden = !!n;
+}
+auth.onAuthStateChanged(showName);
+$('saveName').onclick = () => run(async () => {
+  const n = $('myName').value.trim();
+  if (!n) return say('اكتب اسمك الأول');
+  await auth.currentUser.updateProfile({displayName: n});
+  $('myName').value = '';
+  showName();
+  say('تم حفظ اسمك ✓');
 });
 $('lDate').value = today();
 $('month').value = today().slice(0, 7);
