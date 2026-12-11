@@ -126,13 +126,14 @@ async function punch(type) {
     const dx = (c.longitude - w.lng) * 111320 * Math.cos(w.lat * Math.PI / 180);
     const dist = Math.round(Math.hypot(dx, dy));
     const away = dist > 100;
+    if (!away && c.accuracy > 50) throw new Error('دقة تحديد الموقع ضعيفة (' + Math.round(c.accuracy) + ' متر)، يرجى الاقتراب من نافذة أو الخروج إلى مكان مكشوف ثم المحاولة مجددًا');
     if (away) {
       const p = (await db.doc('permits/' + auth.currentUser.email).get()).data();
       const now = Date.now();
       if (!p || now < p.from.toMillis() || now >= p.until.toMillis()) throw new Error('أنت خارج مقر العمل، المسافة التقريبية ' + dist + ' متر');
     }
     const time = firebase.firestore.FieldValue.serverTimestamp();
-    const pos = {lat: c.latitude, lng: c.longitude};
+    const pos = {lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy)};
     if (type === 'in') await ref().set({uid: auth.currentUser.uid, name: myName(), date: today(), in: time, pos, ...(away && {outside: true})});
     else await ref().update({out: time, pos, ...(away && {outsideOut: true})});
     if (type === 'in') {
@@ -152,6 +153,7 @@ $('logout').onclick = () => auth.signOut();
 $('setPlace').onclick = () => run(async () => {
   say('جارٍ تحديد الموقع...');
   const c = await locate();
+  if (c.accuracy > 30) throw new Error('دقة الموقع الحالية ' + Math.round(c.accuracy) + ' متر وهي غير كافية، يرجى تحديد المقر من الهاتف في مكان مكشوف ثم المحاولة مجددًا');
   await db.doc('config/work').set({lat: c.latitude, lng: c.longitude});
   say('تم حفظ مقر العمل (الدقة ' + Math.round(c.accuracy) + ' متر)');
 });
