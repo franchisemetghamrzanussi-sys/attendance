@@ -36,6 +36,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  main:has(#admin:not([hidden])) .logo{max-width:440px;margin:auto}
 }
 #hello{text-align:center}
+#avatar{display:block;margin:10px auto;width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid #fff}
 </style>
 </head>
 <body><main>
@@ -48,7 +49,8 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <button id="enter">Login</button>
 </section>
 <section id="emp" hidden>
- <h2 id="hello"></h2>
+ <img id="avatar" alt="" hidden>
+  <h2 id="hello"></h2>
  <div id="nameBox">
   <input id="myName" placeholder="اكتب اسمك الكامل" maxlength="40">
   <button id="saveName">Save Name</button>
@@ -74,6 +76,10 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <input id="pDate" type="date">
  <button id="pAdd">Grant Permission</button>
  <button id="pDel">Cancel Permission</button>
+ <h3>Employee Photo</h3>
+ <input id="phEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
+ <button id="changePhoto">Upload Employee Photo</button>
+ <input id="photoFile" type="file" accept="image/*" hidden>
  <h3>Leave Requests</h3>
  <button id="refresh">Refresh</button>
  <div id="pending"></div>
@@ -263,6 +269,26 @@ $('saveName').onclick = () => run(async () => {
   showName();
   say('تم حفظ اسمك ✓');
 });
+const photoRef = email => db.doc('users/' + email.trim().toLowerCase());
+async function showPhoto() {
+  const s = await photoRef(auth.currentUser.email).get().catch(() => null);
+  const p = s && s.exists ? s.data().photo : '';
+  $('avatar').hidden = !p;
+  if (p) $('avatar').src = p;
+}
+$('changePhoto').onclick = () => $('phEmail').value.trim() ? $('photoFile').click() : say('يرجى كتابة البريد الإلكتروني للموظف أولًا');
+$('photoFile').onchange = e => run(async () => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const bmp = await createImageBitmap(f);
+  const side = Math.min(bmp.width, bmp.height), cv = document.createElement('canvas');
+  cv.width = cv.height = 200;
+  cv.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 200, 200);
+  await photoRef($('phEmail').value).set({photo: cv.toDataURL('image/jpeg', 0.7)});
+  e.target.value = '';
+  say('تم حفظ صورة الموظف ✓');
+});
+auth.onAuthStateChanged(u => { $('avatar').hidden = true; if (u) run(showPhoto); });
 $('lDate').value = today();
 $('month').value = today().slice(0, 7);
 auth.onAuthStateChanged(async u => {
