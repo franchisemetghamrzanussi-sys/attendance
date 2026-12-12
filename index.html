@@ -54,7 +54,7 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
   <button id="saveName">Save Name</button>
  </div>
  <button id="in">Check In</button>
- <button id="out">Check Out</button>
+ <button id="out" hidden>Check Out</button>
  <h3>طلب إذن غياب</h3>
  <input id="lDate" type="date">
  <input id="lReason" placeholder="السبب" maxlength="200">
@@ -164,7 +164,7 @@ $('report').onclick = () => run(async () => {
   const row = cells => { const r = t.insertRow(); cells.forEach(v => r.insertCell().textContent = v); };
   const hm = x => x ? x.toDate().toTimeString().slice(0, 5) : '—';
   const sum = {};
-  row(['اليوم', 'الاسم', 'حضور', 'انصراف', 'دقائق التأخير']);
+  row(['اليوم', 'الاسم', 'حضور', 'دقائق التأخير']);
   const mins = s => s.split(':')[0] * 60 + +s.split(':')[1];
   q.forEach(s => {
     const d = s.data(), p = sum[d.uid] ||= {days: 0, late: 0, hours: 0, mins: 0};
@@ -173,11 +173,10 @@ $('report').onclick = () => run(async () => {
     const late = Math.max(0, mins(hm(d.in)) - mins($('start').value));
     if (late) p.late++;
     p.mins += late;
-    if (d.out) p.hours += (d.out.toMillis() - d.in.toMillis()) / 36e5;
-    row([d.date, d.name, hm(d.in) + (d.outside ? ' (بإذن)' : ''), hm(d.out) + (d.outsideOut ? ' (بإذن)' : ''), late]);
+    row([d.date, d.name, hm(d.in) + (d.outside ? ' (بإذن)' : ''), late]);
   });
-  row(['الاسم', 'أيام', 'مرات التأخير', 'ساعات', 'إجمالي دقائق التأخير']);
-  Object.values(sum).forEach(p => row([p.name, p.days, p.late, p.hours.toFixed(1), p.mins]));
+  row(['الاسم', 'أيام الحضور', 'مرات التأخير', 'إجمالي دقائق التأخير']);
+  Object.values(sum).forEach(p => row([p.name, p.days, p.late, p.mins]));
   const l = await db.collection('leaves').where('date', '>=', m + '-01').where('date', '<=', m + '-31').get();
   l.docs.map(s => s.data()).filter(d => d.status === 'approved').forEach(d => row([d.date, d.name, 'غياب بإذن', d.reason]));
   $('table').replaceChildren(t);
