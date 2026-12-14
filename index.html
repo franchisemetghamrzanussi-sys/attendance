@@ -163,27 +163,50 @@ $('setPlace').onclick = () => run(async () => {
   say('تم حفظ مقر العمل (الدقة ' + Math.round(c.accuracy) + ' متر)');
 });
 $('report').onclick = () => run(async () => {
-  const m = $('month').value;
-  const q = await db.collection('attendance').where('date', '>=', m + '-01').where('date', '<=', m + '-31').orderBy('date').get();
+  const m = $('month').value, [y, mo] = m.split('-').map(Number);
+  const days = new Date(y, mo, 0).getDate(), range = c => db.collection(c).where('date', '>=', m + '-01').where('date', '<=', m + '-31');
+  const [q, lv] = await Promise.all([range('attendance').get(), range('leaves').get()]);
+  const hm = x => x.toDate().toTimeString().slice(0, 5);
+  const mins = s => s.split(':')[0] * 60 + +s.split(':')[1];
+  const people = {}, mark = {};
+  const who = (uid, name, date) => {
+    const p = people[uid] ||= {name, days: 0, late: 0, mins: 0, first: date};
+    if (date < p.first) p.first = date;
+    p.name = name;
+    return p;
+  };
+  q.forEach(s => {
+    const d = s.data(), p = who(d.uid, d.name, d.date);
+    const late = Math.max(0, mins(hm(d.in)) - mins($('start').value));
+    p.days++; p.mins += late;
+    if (late) p.late++;
+    mark[d.uid + '|' + d.date] = {text: hm(d.in) + (d.outside ? ' (بإذن)' : ''), late};
+  });
+  lv.forEach(s => {
+    const d = s.data();
+    if (d.status !== 'approved') return;
+    who(d.uid, d.name, d.date);
+    mark[d.uid + '|' + d.date] ||= {text: 'إذن غياب', late: 0};
+  });
+  const list = Object.entries(people).sort((x, y) => x[1].name.localeCompare(y[1].name));
+  if (!list.length) { $('table').replaceChildren(); return say('لا توجد تسجيلات في هذا الشهر'); }
   const t = document.createElement('table');
   const row = cells => { const r = t.insertRow(); cells.forEach(v => r.insertCell().textContent = v); };
-  const hm = x => x ? x.toDate().toTimeString().slice(0, 5) : '—';
-  const sum = {};
-  row(['اليوم', 'الاسم', 'حضور', 'دقائق التأخير']);
-  const mins = s => s.split(':')[0] * 60 + +s.split(':')[1];
-  q.forEach(s => {
-    const d = s.data(), p = sum[d.uid] ||= {days: 0, late: 0, hours: 0, mins: 0};
-    p.days++;
-    p.name = d.name;
-    const late = Math.max(0, mins(hm(d.in)) - mins($('start').value));
-    if (late) p.late++;
-    p.mins += late;
-    row([d.date, d.name, hm(d.in) + (d.outside ? ' (بإذن)' : ''), late]);
-  });
+  row(['التاريخ', ...list.map(([, p]) => p.name), 'إجمالي دقائق التأخير']);
+  const monthName = new Date(y, mo - 1, 1).toLocaleDateString('ar-EG', {month: 'long'});
+  for (let day = 1; day <= days; day++) {
+    const date = m + '-' + String(day).padStart(2, '0'), off = new Date(y, mo - 1, day).getDay() === 5;
+    let total = 0, any = false;
+    const cells = list.map(([uid, p]) => {
+      const k = mark[uid + '|' + date];
+      if (k) { total += k.late; any = true; return k.text; }
+      return !off && date <= today() && date >= p.first ? 'غ' : '';
+    });
+    row([String(day).padStart(2, '0') + '-' + monthName, ...cells, any ? total : '']);
+  }
+  row([]);
   row(['الاسم', 'أيام الحضور', 'مرات التأخير', 'إجمالي دقائق التأخير']);
-  Object.values(sum).forEach(p => row([p.name, p.days, p.late, p.mins]));
-  const l = await db.collection('leaves').where('date', '>=', m + '-01').where('date', '<=', m + '-31').get();
-  l.docs.map(s => s.data()).filter(d => d.status === 'approved').forEach(d => row([d.date, d.name, 'غياب بإذن', d.reason]));
+  list.forEach(([, p]) => row([p.name, p.days, p.late, p.mins]));
   $('table').replaceChildren(t);
 });
 $('download').onclick = async () => {
@@ -191,7 +214,6 @@ $('download').onclick = async () => {
   await $('report').onclick();
   const t = $('table').querySelector('table');
   if (!t) return;
-  if (!Array.from(t.rows).some((r, i) => i && r.cells[0].textContent !== 'الاسم')) return say('لا توجد تسجيلات في هذا الشهر');
   const cell = c => '"' + c.textContent.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const csv = Array.from(t.rows, r => Array.from(r.cells, cell).join(',')).join('\r\n');
   const a = document.createElement('a');
