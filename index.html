@@ -28,11 +28,16 @@ h1{text-align:center;font-size:1.3rem}
 input{background:#fff;color:#041e43;color-scheme:light}
 button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 #in,#out{border-radius:18px;margin:10px 0}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.nav button{width:auto;flex:1 1 auto;margin:0;padding:10px 12px;background:#ffffff1f;color:#fff;font-weight:400}
+.nav button.on{background:#fff;color:#041e43;font-weight:700}
+.panel h3{margin-top:0}
 @media(min-width:700px){
- main:has(#admin:not([hidden])){max-width:900px}
- .cols{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
- .cols>div+div{border-inline-start:1px solid #ffffff44;padding-inline-start:32px}
- .cols h3{margin-top:0}
+ main:has(#admin:not([hidden])){max-width:1100px}
+ .shell{display:grid;grid-template-columns:230px 1fr;gap:28px;align-items:start}
+ .nav{flex-direction:column;margin:0;position:sticky;top:12px}
+ .nav button{text-align:start;padding:14px}
+ .content{min-width:0}
  main:has(#admin:not([hidden])) .logo{max-width:440px;margin:auto}
 }
 #hello{text-align:center}
@@ -63,27 +68,46 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
  <div id="mine"></div>
 </section>
 <section id="admin" hidden>
- <div class="cols"><div>
- <button id="setPlace">Set Current Location as Workplace</button>
- <label>الشهر <input id="month" type="month"></label>
- <label>ميعاد الحضور <input id="start" type="time" value="08:45" dir="ltr" step="60"></label>
- <button id="report">Show Report</button>
- <button id="download">Download Monthly Report (Excel)</button>
- </div><div>
- <h3>Remote Work Permission</h3>
- <input id="pEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
- <input id="pDate" type="date">
- <button id="pAdd">Grant Permission</button>
- <button id="pDel">Cancel Permission</button>
- <h3>Employee Photo</h3>
- <input id="phEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
- <button id="changePhoto">Upload Employee Photo</button>
- <input id="photoFile" type="file" accept="image/*" hidden>
- <h3>Leave Requests</h3>
- <button id="refresh">Refresh</button>
- <div id="pending"></div>
- </div></div>
- <div class="wide" id="table"></div>
+ <div class="shell">
+  <nav class="nav">
+   <button data-tab="report" class="on">Reports</button>
+   <button data-tab="permit">Remote Work Permission</button>
+   <button data-tab="leaves">Leave Requests</button>
+   <button data-tab="photo">Employee Photo</button>
+   <button data-tab="place">Workplace Location</button>
+  </nav>
+  <div class="content">
+   <div class="panel" data-panel="report">
+    <label>الشهر <input id="month" type="month"></label>
+    <label>ميعاد الحضور <input id="start" type="time" value="08:45" dir="ltr" step="60"></label>
+    <button id="report">Show Report</button>
+    <button id="download">Download Monthly Report (Excel)</button>
+    <div class="wide" id="table"></div>
+   </div>
+   <div class="panel" data-panel="permit" hidden>
+    <h3>Remote Work Permission</h3>
+    <input id="pEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
+    <input id="pDate" type="date">
+    <button id="pAdd">Grant Permission</button>
+    <button id="pDel">Cancel Permission</button>
+   </div>
+   <div class="panel" data-panel="leaves" hidden>
+    <h3>Leave Requests</h3>
+    <button id="refresh">Refresh</button>
+    <div id="pending"></div>
+   </div>
+   <div class="panel" data-panel="photo" hidden>
+    <h3>Employee Photo</h3>
+    <input id="phEmail" type="email" placeholder="البريد الإلكتروني للموظف" dir="ltr">
+    <button id="changePhoto">Upload Employee Photo</button>
+    <input id="photoFile" type="file" accept="image/*" hidden>
+   </div>
+   <div class="panel" data-panel="place" hidden>
+    <h3>Workplace Location</h3>
+    <button id="setPlace">Set Current Location as Workplace</button>
+   </div>
+  </div>
+ </div>
 </section>
 <button id="logout" hidden>Logout</button>
 </main>
@@ -310,6 +334,12 @@ $('photoFile').onchange = e => run(async () => {
   say('تم حفظ صورة الموظف ✓');
 });
 auth.onAuthStateChanged(u => { $('avatar').hidden = true; if (u) run(showPhoto); });
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.panel').forEach(p => p.hidden = p.dataset.panel !== b.dataset.tab);
+  say('');
+  if (b.dataset.tab === 'leaves') run(pendingLeaves);
+});
 $('lDate').value = today();
 $('month').value = today().slice(0, 7);
 auth.onAuthStateChanged(async u => {
