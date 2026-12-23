@@ -45,10 +45,10 @@ button{background:#fff;color:#041e43;font-weight:700;cursor:pointer}
 .tech small{opacity:.7;font-size:.75rem}
 #table{margin-top:20px}
 #table{overflow:auto;max-height:75vh}
-#table table{background:#fff;color:#142b33;min-width:100%;border-collapse:separate;border-spacing:0}
-#table td{padding:10px 14px;text-align:center;white-space:nowrap;border-bottom:1px solid #d5dde2;border-inline-start:1px solid #d5dde2;background:#fff}
+#table table{background:#fff;color:#142b33;width:100%;min-width:calc(var(--cols, 6) * 130px);table-layout:fixed;border-collapse:separate;border-spacing:0}
+#table td{padding:10px 6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #d5dde2;border-inline-start:1px solid #d5dde2;background:#fff}
 #table td:first-child{position:sticky;inset-inline-start:0;z-index:1;font-weight:700;background:#f4f7f9}
-#table tr:first-child td{position:sticky;top:0;z-index:2;background:#e6edf1;font-weight:700}
+#table tr:first-child td{white-space:pre-line;line-height:1.5;position:sticky;top:0;z-index:2;background:#e6edf1;font-weight:700}
 #table tr:first-child td:first-child{z-index:3}
 @media(min-width:700px){
  main:has(#admin:not([hidden])){max-width:none;padding:20px 28px}
@@ -235,7 +235,8 @@ $('report').onclick = () => run(async () => {
   if (!list.length) { $('table').replaceChildren(); return say('لا توجد تسجيلات في هذا الشهر'); }
   const t = document.createElement('table');
   const row = cells => { const r = t.insertRow(); cells.forEach(v => r.insertCell().textContent = v); };
-  row(['التاريخ', ...list.map(([, p]) => p.name), 'إجمالي دقائق التأخير']);
+  row(['التاريخ', ...list.map(([, p]) => p.name.trim().replace(/\s+/, '\n')), 'إجمالي دقائق التأخير']);
+  t.style.setProperty('--cols', list.length + 2);
   const monthName = new Date(y, mo - 1, 1).toLocaleDateString('ar-EG', {month: 'long'});
   for (let day = 1; day <= days; day++) {
     const date = m + '-' + String(day).padStart(2, '0'), off = new Date(y, mo - 1, day).getDay() === 5;
@@ -257,7 +258,7 @@ $('download').onclick = async () => {
   await $('report').onclick();
   const t = $('table').querySelector('table');
   if (!t) return;
-  const cell = c => '"' + c.textContent.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
+  const cell = c => '"' + c.textContent.replace(/\s*\n\s*/g, ' ').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const csv = Array.from(t.rows, r => Array.from(r.cells, cell).join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv;charset=utf-8'}));
